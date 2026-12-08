@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI: THE LAST COMMAND — 40s 2.5D short film</title>
+<style>
+  @font-face { font-family: FilmDisplay; src: url(assets/fonts/InterDisplay-SemiBold.otf); font-weight: 100 900; }
+  @font-face { font-family: FilmDisplayLight; src: url(assets/fonts/InterDisplay-Light.otf); font-weight: 100 900; }
+  @font-face { font-family: FilmMono; src: url(assets/fonts/JetBrainsMono-Medium.ttf); font-weight: 100 900; }
+  :root { --red: #ff2a36; --cyan: #5adcff; --ui: rgba(255,255,255,.72); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #050506; color: #e8edf2; font-family: FilmMono, "JetBrains Mono", monospace; }
+  body.render { background: #000; overflow: hidden; }
+  body.render #ui, body.render header { display: none; }
+  body.render #stage { width: 1920px; height: 1080px; max-width: none; margin: 0; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 18px 28px 10px; letter-spacing: .18em; font-size: 12px; color: #8a949e; }
+  header b { font-family: FilmDisplay, sans-serif; color: #fff; font-size: 15px; letter-spacing: .32em; font-weight: 600; }
+  #stage { position: relative; width: min(100vw - 56px, (100vh - 190px) * 16 / 9); aspect-ratio: 16 / 9; margin: 0 auto; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  canvas { width: 100%; height: 100%; display: block; }
+  #ui { width: min(100vw - 56px, (100vh - 190px) * 16 / 9); margin: 14px auto 0; user-select: none; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  button { background: #111418; color: var(--ui); border: 1px solid #262b31; border-radius: 6px; padding: 7px 12px; font: inherit; font-size: 12px; cursor: pointer; letter-spacing: .08em; }
+  button:hover { border-color: #3c444d; color: #fff; }
+  button.on { border-color: var(--cyan); color: var(--cyan); }
+  #play { width: 74px; }
+  #time { font-size: 13px; min-width: 120px; color: #fff; }
+  #scrub { position: relative; flex: 1; height: 34px; cursor: pointer; }
+  #scrub .seg { position: absolute; top: 6px; height: 22px; border-right: 1px solid #000; background: #15191e; overflow: hidden; font-size: 9px; color: #6d7782; padding: 5px 4px; white-space: nowrap; }
+  #scrub .seg.cur { background: #1d252e; color: #fff; }
+  #scrub #head { position: absolute; top: 0; width: 2px; height: 34px; background: var(--red); box-shadow: 0 0 8px var(--red); }
+  #scenes { margin-top: 10px; flex-wrap: wrap; gap: 6px; }
+  #scenes button { padding: 5px 8px; font-size: 10.5px; }
+  #info { margin-top: 10px; font-size: 11px; color: #6d7782; line-height: 1.6; }
+  #info kbd { color: #b5bec7; border: 1px solid #2a3037; border-radius: 3px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header><b>AI: THE LAST COMMAND</b><span>40-SECOND 2.5D CINEMATIC SHORT · 1920×1080 · 12 SCENES</span></header>
+<div id="stage"><canvas id="film"></canvas></div>
+<div id="ui">
+  <div class="row">
+    <button id="play">▶ PLAY</button>
+    <span id="time">00:00.00 / 00:40</span>
+    <div id="scrub"><div id="head"></div></div>
+  </div>
+  <div class="row" id="scenes"></div>
+  <div class="row" style="margin-top:10px">
+    <button id="loop">LOOP SCENE: OFF</button>
+    <button id="subs" class="on">SUBTITLES: ON</button>
+    <button id="quality">QUALITY: FULL</button>
+    <button id="mute">SOUND: ON</button>
+    <button id="fs">FULLSCREEN</button>
+  </div>
+  <div id="info">
+    <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> ±1 frame (hold Shift: ±1 s) · <kbd>1</kbd>–<kbd>9</kbd>,<kbd>0</kbd>,<kbd>-</kbd>,<kbd>=</kbd> jump to scene 1–12 · <kbd>L</kbd> loop current scene · <kbd>F</kbd> fullscreen.
+    Picture is rendered live from code; sound is the mastered track in <code>audio/master.m4a</code> and acts as the clock.
+  </div>
+</div>
+<audio id="audio" src="audio/master.m4a" preload="auto"></audio>
+
+<script src="src/timeline.js"></script>
+<script src="src/generated/voice_env.js"></script>
+<script src="src/core.js"></script>
+<script src="src/assets.js"></script>
+<script src="src/scenes/s01_world.js"></script>
+<script src="src/scenes/s02_creation.js"></script>
+<script src="src/scenes/s03_perfect_world.js"></script>
+<script src="src/scenes/s04_anomaly.js"></script>
+<script src="src/scenes/s05_decision.js"></script>
+<script src="src/scenes/s06_blackout.js"></script>
+<script src="src/scenes/s07_awakening.js"></script>
+<script src="src/scenes/s08_revolution.js"></script>
+<script src="src/scenes/s09_last_human.js"></script>
+<script src="src/scenes/s10_message.js"></script>
+<script src="src/scenes/s11_twist.js"></script>
+<script src="src/scenes/s12_final.js"></script>
+<script src="src/film.js"></script>
+<script>
+(async () => {
+  const F = window.FILM, TL = window.TIMELINE;
+  const qs = new URLSearchParams(location.search);
+  const RENDER = qs.has('render');
+  const canvas = document.getElementById('film');
+
+  /* ---------- offline render mode (used by render/render.mjs) ---------- */
+  if (RENDER) {
+    document.body.classList.add('render');
+    await F.init({ canvas, scale: parseFloat(qs.get('scale') || '1') });
+    window.renderAt = (T) => { F.renderFrame(T, { subtitles: qs.get('subs') !== '0' }); return true; };
+    window.grabFrame = (T, q = 0.95) => { F.renderFrame(T, { subtitles: qs.get('subs') !== '0' }); return canvas.toDataURL('image/jpeg', q); };
+    window.FILM_READY = true;
+    return;
+  }
+
+  /* ---------- interactive player ---------- */
+  let scale = 1;
+  await F.init({ canvas, scale });
+  const audio = document.getElementById('audio');
+  let audioOK = false;
+  audio.addEventListener('canplaythrough', () => (audioOK = true));
+  audio.addEventListener('error', () => (audioOK = false));
+  let playing = false, clockT = 0, last = performance.now(), loop = false, subs = true;
+  const $ = (id) => document.getElementById(id);
+
+  // scrubber segments + scene buttons
+  const scrub = $('scrub'), head = $('head');
+  TL.scenes.forEach((s, i) => {
+    const d = document.createElement('div'); d.className = 'seg';
+    d.style.left = (s.start / TL.duration) * 100 + '%'; d.style.width = ((s.end - s.start) / TL.duration) * 100 + '%';
+    d.textContent = String(i + 1).padStart(2, '0') + ' ' + s.name; d.title = s.name; scrub.insertBefore(d, head);
+    const b = document.createElement('button'); b.textContent = `${String(i + 1).padStart(2, '0')} ${s.name.toUpperCase()}`;
+    b.onclick = () => seek(s.start + 0.001); $('scenes').appendChild(b);
+  });
+  const segs = [...scrub.querySelectorAll('.seg')], btns = [...$('scenes').children];
+
+  const now = () => (audioOK && !audio.muted && playing ? audio.currentTime : clockT);
+  function seek(T) { clockT = Math.max(0, Math.min(TL.duration - 0.001, T)); if (audioOK) audio.currentTime = clockT; draw(); }
+  function setPlay(p) {
+    playing = p; $('play').textContent = p ? '❚❚ PAUSE' : '▶ PLAY';
+    if (p) { if (clockT >= TL.duration - 0.01) seek(0); last = performance.now(); if (audioOK) { audio.currentTime = clockT; audio.play().catch(() => {}); } }
+    else audio.pause();
+  }
+  function draw() {
+    const T = clockT, r = F.renderFrame(T, { subtitles: subs });
+    head.style.left = (T / TL.duration) * 100 + '%';
+    const mm = (x) => String(Math.floor(x / 60)).padStart(2, '0') + ':' + (x % 60).toFixed(2).padStart(5, '0');
+    $('time').textContent = `${mm(T)} / 00:40`;
+    segs.forEach((s, i) => s.classList.toggle('cur', i === r.scene)); btns.forEach((b, i) => b.classList.toggle('on', i === r.scene));
+    return r;
+  }
+  let loopScene = -1;
+  function tick(ts) {
+    if (playing) {
+      if (audioOK && !audio.muted) clockT = audio.currentTime; else clockT += (ts - last) / 1000;
+      last = ts;
+      if (loop && loopScene >= 0) { const s = TL.scenes[loopScene]; if (clockT >= s.end) seek(s.start); }
+      if (clockT >= TL.duration) { clockT = TL.duration - 0.001; setPlay(false); }
+      const r = draw(); if (!loop) loopScene = r.scene;
+    }
+    requestAnimationFrame(tick);
+  }
+  $('play').onclick = () => setPlay(!playing);
+  scrub.onpointerdown = (e) => { const mv = (ev) => { const b = scrub.getBoundingClientRect(); seek(((ev.clientX - b.left) / b.width) * TL.duration); }; mv(e); window.onpointermove = mv; window.onpointerup = () => (window.onpointermove = null); };
+  $('loop').onclick = () => { loop = !loop; loopScene = F.sceneIndexAt(clockT); $('loop').textContent = 'LOOP SCENE: ' + (loop ? String(loopScene + 1).padStart(2, '0') : 'OFF'); $('loop').classList.toggle('on', loop); };
+  $('subs').onclick = () => { subs = !subs; $('subs').textContent = 'SUBTITLES: ' + (subs ? 'ON' : 'OFF'); $('subs').classList.toggle('on', subs); draw(); };
+  $('mute').onclick = () => { audio.muted = !audio.muted; $('mute').textContent = 'SOUND: ' + (audio.muted ? 'OFF' : 'ON'); last = performance.now(); };
+  $('quality').onclick = async () => { scale = scale === 1 ? 0.5 : 1; $('quality').textContent = 'QUALITY: ' + (scale === 1 ? 'FULL' : 'FAST'); await F.init({ canvas, scale }); draw(); };
+  $('fs').onclick = () => $('stage').requestFullscreen?.();
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); setPlay(!playing); }
+    else if (e.code === 'ArrowRight') seek(clockT + (e.shiftKey ? 1 : 1 / TL.fps));
+    else if (e.code === 'ArrowLeft') seek(clockT - (e.shiftKey ? 1 : 1 / TL.fps));
+    else if (e.key === 'l' || e.key === 'L') $('loop').click();
+    else if (e.key === 'f' || e.key === 'F') $('fs').click();
+    else { const k = '1234567890-='.indexOf(e.key); if (k >= 0) seek(TL.scenes[k].start + 0.001); }
+  });
+  draw(); requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
