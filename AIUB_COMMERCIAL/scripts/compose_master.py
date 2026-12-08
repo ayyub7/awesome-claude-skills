@@ -81,6 +81,16 @@ TEXT = [
          size=88, vsize=54, color=A.PLUM, align="left", x=.072, y=.40, vy=.75, halo="light", stagger=.45,
          vscrim=("light", .62, 1.0, .82)),
 ]
+# stand-ins used only by --preview builds while a scene is still rendering
+PREVIEW_STILLS = {}
+PREVIEW_STILLS_AVAILABLE = {
+    "S02_Lab": ["s02/still_0020.png", "s02/still_0072.png"],
+    "S04_Packing": ["s04_global_delivery/still_0044.png", "s04_global_delivery/still_0058.png"],
+    "S05_Insert": ["s05_skincare_lifestyle/still_0024.png"],
+    "S06_Digital": ["s06/still_0012.png", "s06/still_0100.png"],
+    "S07_Unbox": ["s07_unboxing/still_0030.png", "s07_unboxing/still_0044.png"],
+    "S08_Finale": ["s08_brand_ending/still_0096.png"],
+}
 END = dict(t_def=862, t_logo=872, t_tag=902, t_url=914)   # end-card timing
 
 
@@ -114,6 +124,19 @@ def local_t(shot, t):
 def load_src(shot, t, size, vertical=False):
     """Return PIL RGB of the shot at timeline frame t, at `size` (handles clamp = freeze)."""
     n = cached_len(shot["id"], vertical)
+    pv = PREVIEW_STILLS.get(shot["id"]) if n == 0 else None
+    if pv:       # not rendered yet: preview from test stills (slow dissolve + push)
+        lt = A.clamp01(local_t(shot, t))
+        ims = [Image.open(os.path.join(BUILD, "tests", q)).convert("RGB") for q in pv]
+        z = 1.0 + .05 * lt
+        def fit(im):
+            sw, sh = im.size
+            cw, ch = sw / z, sh / z
+            return im.resize(size, Image.LANCZOS, box=((sw - cw) / 2, (sh - ch) / 2, (sw + cw) / 2, (sh + ch) / 2))
+        if len(ims) == 1:
+            return fit(ims[0])
+        e = A.ease_in_out_cubic(A.ramp(lt, .35, .65))
+        return Image.blend(fit(ims[0]), fit(ims[1]), e)
     if n == 0:   # not rendered yet: neutral placeholder so the edit can be previewed
         ph = Image.new("RGB", size, (200, 190, 205))
         ImageDraw.Draw(ph).text((size[0] * .05, size[1] * .05), shot["id"] + " (pending render)", fill=(80, 70, 90),
@@ -384,6 +407,17 @@ def wordmark(arr, t, vertical, scale):
     return A.over(arr, A.layer_from_pil(layer))
 
 
+def preview_mark(arr, scale):
+    h, w = arr.shape[:2]
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    A.draw_tracked(ImageDraw.Draw(layer), (w - 70 * scale, 90 * scale), "PREVIEW · RENDERS IN PROGRESS",
+                   A.ui(34 * scale, 560), (255, 255, 255, 170), .2, "rs")
+    sh = layer.split()[3].filter(ImageFilter.GaussianBlur(6 * scale)).point(lambda v: int(v * .5))
+    base = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    base.putalpha(sh)
+    return A.over(arr, A.layer_from_pil(Image.alpha_composite(base, layer)))
+
+
 # ------------------------------------------------------------------ frame
 def render_frame(args):
     t, S, scale = args
@@ -402,6 +436,9 @@ def render_frame(args):
     fin = A.ease_in_out_cubic(A.ramp(t, 0, 20))
     a16 *= fin
     av *= fin
+    if PREVIEW_STILLS:
+        a16 = preview_mark(a16, scale)
+        av = preview_mark(av, VW / 1080 * .5)
     a16 += A.grain(H, W, t, .007)
     av += A.grain(VH, VW, t + 7, .008)
     return t, A.to_u8(a16).tobytes(), A.to_u8(av).tobytes()
@@ -424,7 +461,10 @@ def main():
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--out", default=os.path.join(BUILD, "master"))
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--preview", action="store_true", help="use test stills for scenes still rendering + watermark")
     a = ap.parse_args()
+    if a.preview:
+        PREVIEW_STILLS.update(PREVIEW_STILLS_AVAILABLE)
     f0, f1 = map(int, a.frames.split(":"))
     W, H = int(3840 * a.scale) // 2 * 2, int(2160 * a.scale) // 2 * 2
     VW, VH = (1080, 1920) if a.scale >= .5 else (int(1080 * a.scale * 2) // 2 * 2, int(1920 * a.scale * 2) // 2 * 2)
