@@ -1,0 +1,18 @@
+{
+  "name": "ai-the-last-command",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI: THE LAST COMMAND — a 40-second 2.5D cinematic short, rendered from code.",
+  "type": "module",
+  "scripts": {
+    "preview": "node render/server.mjs",
+    "audio": "python3 audio/build_audio.py",
+    "render": "node render/render.mjs --workers 3",
+    "render:4k": "node render/render.mjs --scale 2 --workers 3",
+    "qc": "python3 render/qc.py out/ai_the_last_command_1080p.mp4",
+    "build": "npm run audio && npm run render && npm run qc"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  }
+}
